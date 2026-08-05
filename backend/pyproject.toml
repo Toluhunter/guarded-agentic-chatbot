@@ -1,0 +1,37 @@
+[project]
+name = "guarded-agentic-chatbot-backend"
+version = "0.1.0"
+description = "Production-style agentic chatbot with tool-based RAG and LangGraph guardrails, on AWS Bedrock + Aurora pgvector + ElastiCache"
+requires-python = ">=3.12"
+dependencies = [
+    "arize-phoenix-otel>=0.16.1",
+    "asyncpg>=0.30.0",
+    "boto3>=1.43.18",
+    "fastapi>=0.136.1",
+    "langchain-aws>=0.2.0",
+    "langchain-core>=0.3.0",
+    "langchain-google-genai>=4.2.7",
+    "langchain-openai>=1.3.5",
+    "langchain-text-splitters>=0.3.8",
+    "langgraph>=0.4.7",
+    "openinference-instrumentation-langchain>=0.1.67",
+    "pydantic>=2.13.4",
+    "pydantic-settings>=2.14.1",
+    "redis>=5.3.0",
+    "tiktoken>=0.9.0",
+    "uvicorn[standard]>=0.47.0",
+]
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.35.1",
+    "httpx>=0.28.1",
+    "langchain-ollama>=1.1.0",
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.3.0",
+    "ruff>=0.15.13",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

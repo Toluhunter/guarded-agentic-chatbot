@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+*.tfvars
+tfvars/deploy/*.tfvars
+tfvars/loadtest/*.tfvars
+!example.tfvars
+crash.log
