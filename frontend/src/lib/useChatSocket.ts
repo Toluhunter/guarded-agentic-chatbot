@@ -14,15 +14,21 @@ export interface ChatSocketHandlers {
   onSocketClosed: (code: number) => void;
 }
 
+/** How long to wait for a connection to open before giving up and reporting "error" - covers
+ * a target that's routable but silently drops the connection (firewalled, wrong port on a
+ * real host) rather than refusing it outright, which onclose alone wouldn't catch quickly. */
+const CONNECT_TIMEOUT_MS = 8000;
+
 /**
  * Owns exactly one WebSocket connection to the backend's /ws/chat endpoint. Reconnects whenever
- * baseUrl, requestedSessionId, or connectKey changes (connectKey lets the caller force a fresh
- * connection, e.g. "new session", even when requestedSessionId is null both times).
+ * baseUrl, path, requestedSessionId, or connectKey changes (connectKey lets the caller force a
+ * fresh connection, e.g. "new session", even when requestedSessionId is null both times).
  *
  * Handlers are read from a ref so callers don't need to memoize them to avoid extra reconnects.
  */
 export function useChatSocket(
   baseUrl: string | null,
+  path: string,
   requestedSessionId: string | null,
   connectKey: number,
   handlers: ChatSocketHandlers
@@ -45,13 +51,22 @@ export function useChatSocket(
     // like it silently created a new session. Once cleanup runs, this instance is dead: nothing
     // it hears from the socket is allowed to reach React state again.
     let superseded = false;
+    let openedOnce = false;
 
     handlersRef.current.onStatusChange("connecting");
-    const ws = new WebSocket(wsChatUrl(baseUrl, requestedSessionId));
+    const ws = new WebSocket(wsChatUrl(baseUrl, path, requestedSessionId));
     wsRef.current = ws;
+
+    const timeoutId = setTimeout(() => {
+      if (superseded || openedOnce) return;
+      handlersRef.current.onStatusChange("error");
+      ws.close();
+    }, CONNECT_TIMEOUT_MS);
 
     ws.onopen = () => {
       if (superseded) return;
+      openedOnce = true;
+      clearTimeout(timeoutId);
       handlersRef.current.onStatusChange("open");
     };
 
@@ -84,16 +99,18 @@ export function useChatSocket(
 
     ws.onclose = (event: CloseEvent) => {
       if (superseded) return;
-      handlersRef.current.onStatusChange("closed");
+      clearTimeout(timeoutId);
+      handlersRef.current.onStatusChange(openedOnce ? "closed" : "error");
       handlersRef.current.onSocketClosed(event.code);
     };
 
     return () => {
       superseded = true;
+      clearTimeout(timeoutId);
       ws.close();
       wsRef.current = null;
     };
-  }, [baseUrl, requestedSessionId, connectKey]);
+  }, [baseUrl, path, requestedSessionId, connectKey]);
 
   const send = useCallback((text: string): boolean => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {

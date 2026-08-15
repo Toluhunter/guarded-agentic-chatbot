@@ -189,6 +189,7 @@ resource "aws_ecs_task_definition" "phoenix" {
       ]
       environment = [
         { name = "PHOENIX_ENABLE_AUTH", value = "True" },
+        { name = "PHOENIX_DEFAULT_RETENTION_POLICY_DAYS", value = "90" },
       ]
       secrets = [
         { name = "PHOENIX_SECRET", valueFrom = aws_secretsmanager_secret_version.phoenix_secret.arn },

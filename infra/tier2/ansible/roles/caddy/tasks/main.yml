@@ -1,0 +1,19 @@
+---
+- name: Copy the Caddy compose file
+  ansible.builtin.copy:
+    src: docker-compose.caddy.yml
+    dest: "{{ app_dir }}/docker-compose.caddy.yml"
+    mode: "0644"
+
+- name: Write the Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ app_dir }}/Caddyfile"
+    mode: "0644"
+
+- name: Deploy Caddy
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_dir }}"
+    files:
+      - docker-compose.caddy.yml
+    state: present

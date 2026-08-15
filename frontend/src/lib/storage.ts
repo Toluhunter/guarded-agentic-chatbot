@@ -1,14 +1,29 @@
 import type { ChatMessage, ChatRole, HostStore, RootStore, SessionRecord } from "./types";
 
 const STORAGE_KEY = "gac.store.v1";
+const TOUR_KEY_PREFIX = "gac.tour.";
 const MAX_RECENT_HOSTS = 8;
+
+export type TourName = "connect" | "chat";
 
 function emptyStore(): RootStore {
   return { version: 1, lastBaseUrl: null, recentBaseUrls: [], hosts: {} };
 }
 
 function emptyHost(): HostStore {
-  return { activeSessionId: null, order: [], sessions: {} };
+  return { activeSessionId: null, order: [], sessions: {}, chatPath: null };
+}
+
+// Two separate flags, not one: the connect-screen tour and the chat-screen tour point at
+// elements that only exist on their own screen, so they're shown (and replayed) independently.
+export function hasSeenTour(tour: TourName): boolean {
+  if (typeof window === "undefined") return true;
+  return window.localStorage.getItem(TOUR_KEY_PREFIX + tour) === "1";
+}
+
+export function markTourSeen(tour: TourName): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TOUR_KEY_PREFIX + tour, "1");
 }
 
 export function loadStore(): RootStore {
@@ -47,6 +62,16 @@ export function recordHostVisit(baseUrl: string): RootStore {
 
 export function getHost(store: RootStore, baseUrl: string): HostStore {
   return store.hosts[baseUrl] ?? emptyHost();
+}
+
+/** Remembers a non-default chat endpoint path for this host. Pass null to clear it back to
+ * the default (/ws/chat) - used for the connect screen's optional "advanced" path field. */
+export function setHostPath(baseUrl: string, path: string | null): RootStore {
+  const store = loadStore();
+  if (!store.hosts[baseUrl]) store.hosts[baseUrl] = emptyHost();
+  store.hosts[baseUrl].chatPath = path;
+  saveStore(store);
+  return store;
 }
 
 function titleFromMessage(content: string): string {

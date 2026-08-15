@@ -19,6 +19,7 @@ export function SessionSwitcher({
     <div className="session-bar">
       <select
         className="term-select"
+        data-tour="session-select"
         value={activeSessionId ?? ""}
         onChange={(e) => {
           if (e.target.value) onSelect(e.target.value);
@@ -43,6 +44,7 @@ export function SessionSwitcher({
         onClick={onNewSession}
         title="new session"
         aria-label="new session"
+        data-tour="new-session-button"
       >
         +
       </button>

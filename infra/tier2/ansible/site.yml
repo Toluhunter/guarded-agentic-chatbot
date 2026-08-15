@@ -1,0 +1,9 @@
+---
+- name: Configure app servers
+  hosts: app_servers
+  become: true
+  roles:
+    - system
+    - docker
+    - app
+    - caddy

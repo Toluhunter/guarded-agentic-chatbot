@@ -30,8 +30,20 @@ export function normalizeBaseUrl(input: string): { ok: true; value: string } | {
     return { ok: false, error: "Missing host" };
   }
 
-  const value = `${url.protocol}//${url.host}${url.pathname === "/" ? "" : url.pathname}`;
+  // Any path here is dropped, not kept - the dedicated path field owns that job now, so
+  // there's exactly one place path composition happens instead of two competing ones.
+  const value = `${url.protocol}//${url.host}`;
   return { ok: true, value };
+}
+
+/** Normalizes the optional chat endpoint path field. Always succeeds: blank means "use the
+ * default", anything else gets a leading slash and no trailing one. */
+export function normalizePath(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return "/ws/chat";
+  const withSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  const cleaned = withSlash.replace(/\/+$/, "");
+  return cleaned || "/ws/chat";
 }
 
 export function httpBaseUrl(baseUrl: string): string {
@@ -72,7 +84,7 @@ export function normalizeAdminUrl(input: string): { ok: true; value: string } | 
   return { ok: true, value };
 }
 
-export function wsChatUrl(baseUrl: string, sessionId: string | null): string {
+export function wsChatUrl(baseUrl: string, path: string, sessionId: string | null): string {
   const qs = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : "";
-  return `${baseUrl}/ws/chat${qs}`;
+  return `${baseUrl}${path}${qs}`;
 }

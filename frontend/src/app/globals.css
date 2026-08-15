@@ -182,6 +182,11 @@ input {
   background: var(--term-red);
   color: var(--term-red);
 }
+.status-led--error {
+  background: var(--term-red);
+  color: var(--term-red);
+  animation: pulse-glow 0.8s ease-in-out infinite;
+}
 
 @keyframes pulse-glow {
   0%,
@@ -500,4 +505,134 @@ input {
   display: inline-block;
   width: 1.6em;
   text-align: left;
+}
+
+/* Connecting / connection-error screen, shown full-window only for the *first* connection
+   attempt after a host change - mid-session reconnects use the small titlebar LED instead. */
+.connecting-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 2rem 1.6rem;
+}
+
+.connecting-spinner-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.term-spinner {
+  color: var(--term-amber);
+  font-size: 1.3rem;
+  line-height: 1;
+  text-shadow: 0 0 6px currentColor;
+}
+
+.connecting-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Collapsed by default so the common case (bare host, default /ws/chat path) stays a two-field
+   form; only shown for people who actually need a non-default endpoint path. */
+.advanced-toggle {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  color: var(--term-muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+.advanced-toggle:hover {
+  color: var(--term-green);
+}
+
+/* Coach mark: spotlights a real element (four dimming panels around it, punching a "hole"
+   without needing an SVG mask) plus an arrow-tipped tooltip anchored to it. */
+.coachmark-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.coachmark-dim {
+  position: fixed;
+  background: rgba(2, 6, 4, 0.72);
+}
+
+.coachmark-highlight {
+  position: fixed;
+  border: 1px solid var(--term-callout);
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px rgba(255, 180, 84, 0.15), 0 0 20px rgba(255, 180, 84, 0.25);
+  pointer-events: none;
+  transition: top 0.15s ease, left 0.15s ease, width 0.15s ease, height 0.15s ease;
+}
+
+.coachmark-tooltip {
+  position: fixed;
+  background: var(--term-panel);
+  border: 1px solid var(--term-border);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px rgba(82, 255, 184, 0.05),
+    0 20px 60px rgba(0, 0, 0, 0.6),
+    0 0 40px rgba(82, 255, 184, 0.06);
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.coachmark-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--term-panel);
+  transform: translateX(-50%) rotate(45deg);
+}
+.coachmark-tooltip--below .coachmark-arrow--up {
+  top: -6px;
+  border-left: 1px solid var(--term-border);
+  border-top: 1px solid var(--term-border);
+}
+.coachmark-tooltip--above .coachmark-arrow--down {
+  bottom: -6px;
+  border-right: 1px solid var(--term-border);
+  border-bottom: 1px solid var(--term-border);
+}
+
+.onboarding-step-label {
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+}
+
+.onboarding-title {
+  color: var(--term-callout);
+  font-size: 1.15rem;
+  font-weight: bold;
+}
+
+.onboarding-body {
+  color: var(--term-text);
+  line-height: 1.5;
+}
+
+.onboarding-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  gap: 0.5rem;
+}
+
+.onboarding-nav {
+  display: flex;
+  gap: 0.5rem;
 }

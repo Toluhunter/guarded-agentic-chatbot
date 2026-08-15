@@ -11,6 +11,8 @@ function statusLabel(status: ConnectionStatus): string {
       return "connecting…";
     case "closed":
       return "disconnected";
+    case "error":
+      return "connection failed";
   }
 }
 

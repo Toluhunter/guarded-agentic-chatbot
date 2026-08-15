@@ -1,0 +1,9 @@
+{% if domain_name %}
+{{ domain_name }} {
+	reverse_proxy app:8000
+}
+{% else %}
+:80 {
+	reverse_proxy app:8000
+}
+{% endif %}

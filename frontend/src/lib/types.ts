@@ -23,6 +23,8 @@ export interface HostStore {
   /** Session ids, most-recently-active first. */
   order: string[];
   sessions: Record<string, SessionRecord>;
+  /** Custom chat endpoint path for this host, null = use the default (/ws/chat). */
+  chatPath: string | null;
 }
 
 export interface RootStore {
@@ -40,4 +42,6 @@ export type ServerEvent =
   | { type: "rate_limited" }
   | { type: "error"; message: string };
 
-export type ConnectionStatus = "connecting" | "open" | "closed";
+/** "error" means this connection attempt never opened at all (wrong host, refused, timed
+ * out) - distinct from "closed", which means it was open and then disconnected. */
+export type ConnectionStatus = "connecting" | "open" | "closed" | "error";

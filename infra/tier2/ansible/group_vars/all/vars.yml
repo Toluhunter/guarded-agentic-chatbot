@@ -1,0 +1,19 @@
+---
+llm_provider: gemini # bedrock | openai | gemini | ollama
+
+app_dir: /opt/guarded-agentic-chatbot
+repo_url: https://github.com/Toluhunter/guarded-agentic-chatbot.git
+repo_version: main
+
+# Blank = Caddy serves plain HTTP on :80. Set to a real domain for automatic Let's Encrypt TLS.
+domain_name: ""
+
+# Load testing only: overrides llm_provider when set, leave blank/0/false for normal runs.
+loadtest_llm_base_url: ""
+loadtest_llm_model_id: ""
+loadtest_llm_embedding_model_id: ""
+loadtest_llm_embedding_dim: 0
+loadtest_llm_embedding_send_dimensions: false
+
+rate_limit_messages_override: ""
+rate_limit_window_seconds_override: ""

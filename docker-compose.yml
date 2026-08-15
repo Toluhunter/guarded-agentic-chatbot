@@ -91,6 +91,7 @@ services:
     image: arizephoenix/phoenix:latest
     environment:
       PHOENIX_WORKING_DIR: /mnt/data
+      PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: "90"
       # PHOENIX_ENABLE_AUTH: "True" # uncomment to re-test auth locally; off by default, too annoying for daily dev
     env_file:
       - ./backend/.env

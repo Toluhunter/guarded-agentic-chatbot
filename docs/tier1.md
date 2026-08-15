@@ -12,11 +12,11 @@ found by live-testing the deployed stack, and load testing.
 Zone, behind a fixed-size Auto Scaling Group (self-healing, not autoscaling): ECS
 reschedules a dead task, the ASG replaces a dead instance, either AZ can go down.
 Subnets span 3 AZs even though only 2 instances run, see [Operational notes](#operational-notes)
-below for why. Bedrock (Claude Sonnet 4.6 + Haiku 4.5 guard model + Titan embeddings) is called
-directly from the ECS task, no separate hop; OpenAI/Gemini/Ollama are called the same
+below for why. The ECS task calls Bedrock (Claude Sonnet 4.6 + Haiku 4.5 guard model +
+Titan embeddings) directly, no separate hop, and calls OpenAI/Gemini/Ollama the same
 way when selected instead.
 
-**Networking.** Two-tier, deliberately with no NAT Gateway (see `infra/tier1/vpc.tf`):
+**Networking.** Two-tier, with no NAT Gateway (see `infra/tier1/vpc.tf`):
 the ECS EC2 instances sit in public subnets with a security group that only accepts
 traffic from the ALB, and RDS + ElastiCache sit in private subnets for added security.
 
@@ -41,10 +41,9 @@ port-forwards through Session Manager.
 
 ## Cost breakdown
 
-All pieces running 24/7 (verified against AWS's Pricing API for `ca-central-1`, not
-estimated):
+All pieces running 24/7 (verified against AWS's Pricing API for `ca-central-1`):
 
-| Component | Cost/mo |
+| Component | Cost/mo (USD) |
 |---|---|
 | EC2 (2× `t4g.medium`, ECS compute, Multi-AZ) | $53.73 |
 | RDS PostgreSQL (`db.t4g.medium`, Multi-AZ) | $104.20 |
@@ -69,8 +68,8 @@ be pushed into them, so this gap can't be eliminated, only shortened.
 Between those two applies, the capacity provider's managed scaling sees 0% reservation,
 and 15 sustained minutes below target trips its low-reservation `ALARM`. That's
 expected, and it self-clears as soon as the second apply places real tasks. It's
-deliberately left as-is rather than engineered around: it's a real, correct signal (idle
-paid capacity sitting unused), just one that's only ever a false-positive-shaped problem
+left as-is rather than engineered around: it's a real, correct signal (idle
+paid capacity sitting unused), just one that only ever looks like a problem
 during this one specific, expected window.
 
 ### Dynamic host ports and the rolling-deployment deadlock
@@ -101,7 +100,7 @@ in the Availability Zone you requested (ca-central-1a)`, AWS's own error suggest
 `ca-central-1b, ca-central-1d` as alternatives. `aws_subnet.public`/`private` (`vpc.tf`) create 3
 subnets, one per available AZ, instead of 2, so the ASG has a 3rd AZ to fall back to when one is
 transiently out of capacity for the instance type. `min_size`/`max_size`/`desired_capacity` stay
-at `var.ecs_instance_count` regardless, so this still only ever runs 2 instances, it just widens
+at `var.ecs_instance_count` regardless, so this still only ever runs 2 instances. It just widens
 which AZs they're allowed to land in.
 
 ### Phoenix's first deployment always fails, and that's expected
@@ -136,9 +135,9 @@ the bastion reach the new listener port (`internal_alb_from_bastion_admin` /
 `bastion_to_internal_alb_admin`, same pattern as Phoenix's own bastion access).
 `scripts/ssm-tunnel.sh admin` tunnels to it.
 
-This means `/admin/*` and Phoenix now share one network-isolation posture (bastion-only) even
-though they're logically separate concerns, an app-layer credential gate (the bearer token)
-protects who can act, and this is what gates whether the request can reach the app at all.
+This means `/admin/*` and Phoenix now share one network-isolation posture (bastion-only), even
+though they're logically separate concerns: the bastion gates whether a request can reach
+the app at all, and the bearer token, an app-layer credential gate, then decides who can act.
 
 ## Load testing
 
@@ -149,7 +148,7 @@ a marketing number.
 ### Methodology
 
 **What's measured:** concurrent *active* sessions (mid-conversation, not just idle-open
-connections, this is the number actually bounded by the app's LLM-call thread pool per
+connections; this is the number actually bounded by the app's LLM-call thread pool per
 task), p50/p95/p99 end-to-end response latency, and error/disconnect rate at each
 concurrency step. Responses aren't token-streamed, so latency is one clean measurement:
 time from message sent to the server's `done` event.
@@ -162,31 +161,31 @@ for 2 minutes with a message every 5 seconds per session, then prints a JSON sum
 step (message count, error rate, p50/p95/p99 latency) to CloudWatch Logs.
 
 Two preconditions make the numbers trustworthy rather than an artifact of the test setup
-itself: the app's per-IP rate limiter (30 messages/60s) is temporarily widened via
-`rate_limit_messages_override`/`rate_limit_window_seconds_override` for the test window
-and reverted after, and `--proxy-headers` on the app's uvicorn command means that
-limiter reads the real client IP rather than the ALB's, so it behaves the same under
-test as it would in production.
+itself: the test run widens the app's per-IP rate limiter (30 messages/60s) temporarily
+via `rate_limit_messages_override`/`rate_limit_window_seconds_override`, then reverts it
+after, and `--proxy-headers` on the app's uvicorn command means that limiter reads the
+real client IP rather than the ALB's, so it behaves the same under test as it would in
+production.
 
 ### LLM backend for load testing
 
 The load test runs against an external OpenAI-compatible provider (Fireworks) instead of Bedrock
 or the app's own normally configured provider. This is a cost and rate-limit decision: Bedrock's
-account-level cross-region RPM quota (10) can't sustain the concurrency steps below, a quota
-increase was requested and denied, and repeated runs against a real provider's per-token pricing
+account-level cross-region RPM quota (10) can't sustain the concurrency steps below, AWS denied
+a quota increase request outright, and repeated runs against a real provider's per-token pricing
 add up. `scripts/push-loadtest-image.sh` reads the provider's base URL/model IDs from a gitignored
 `scripts/loadtest-fireworks.env` (see `scripts/loadtest-fireworks.env.example`) and bakes them into
 `tfvars/loadtest/loadtest-image.tfvars` automatically; that file is never hand-maintained. The API
 key itself lives in Secrets Manager (`<project>/loadtest-llm-api-key`), not in tfvars or the env
 file, same pattern as Phoenix's own key, see the README's deploy steps.
 
-**Superseded: a self-hosted vLLM GPU instance was tried first**, in Tier 1's own VPC
+**Superseded: I tried a self-hosted vLLM GPU instance first**, in Tier 1's own VPC
 (Qwen3-8B-AWQ for chat, Qwen3-Embedding-0.6B for embeddings), specifically to sidestep the same
 Bedrock RPM quota. It worked for measuring Tier 1's own app-layer capacity, but its guardrail
-judgment was unreliable and not representative of production (guarded by Bedrock Claude Haiku
-instead), and self-hosted GPU compute billed hourly regardless of request volume made repeated
-runs more expensive than they needed to be. Removed once Fireworks proved out as a cheaper, more
-reliable backend for this specific purpose. If you want the app-layer numbers below without an
+judgment was unreliable and didn't represent production well (Bedrock Claude Haiku guards
+production instead), and self-hosted GPU compute bills hourly regardless of request volume, so
+repeated runs cost more than they needed to. I removed it once Fireworks proved out as a
+cheaper, more reliable backend for this specific purpose. If you want the app-layer numbers below without an
 external provider dependency at all, a self-hosted backend is still a reasonable approach, just
 budget for a higher-parameter model than Qwen3-8B if guardrail behavior needs to be representative
 of anything, and expect to rebuild the instance/security-group resources this removed.
@@ -224,13 +223,13 @@ are gitignored, written under `infra/tier1/tfvars/loadtest/` (deploy-time tfvars
 
 ### Results
 
-The load test has been run against the Fireworks-backed configuration, but the raw p50/p95/p99
+I ran the load test against the Fireworks-backed configuration, but the raw p50/p95/p99
 numbers from those runs aren't a clean measurement of Tier 1's own capacity: Fireworks' own
-account-level token-throughput rate limit gets hit under sustained concurrent load (confirmed via
+account-level token-throughput rate limit hits under sustained concurrent load (confirmed via
 repeated identical `429` errors in the app logs), well before the app, database, or cache show any
 real sign of strain. Those runs measure the LLM provider's ceiling, not Tier 1's.
 
-To get a number that isn't confounded by an upstream provider limit, the estimate below is built
+To get a number that isn't confounded by an upstream provider limit, I built the estimate below
 from the app's own resource utilization during those same runs (CPU, memory, RDS, and ElastiCache),
 extrapolated from real measurements rather than taken from the raw error rate.
 

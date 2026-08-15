@@ -1,0 +1,126 @@
+name: guarded-agentic-chatbot
+
+networks:
+  guarded-agentic-chatbot:
+    name: guarded-agentic-chatbot
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: guardedchatbot
+    networks:
+      - guarded-agentic-chatbot
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    networks:
+      - guarded-agentic-chatbot
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Self-hosted, not DigitalOcean Spaces - free, keeps this tier a genuinely self-contained
+  # single box. Never exposed to the host, only reachable from other containers on this network.
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    networks:
+      - guarded-agentic-chatbot
+    ports:
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: seeds the bucket with sample_knowledge/, mirroring local dev and infra/tier1/s3.tf.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - guarded-agentic-chatbot
+    volumes:
+      - ./backend/sample_knowledge:/sample_knowledge:ro
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin ${MINIO_ROOT_PASSWORD} &&
+      mc mb --ignore-existing local/knowledge &&
+      mc cp /sample_knowledge/*.md local/knowledge/knowledge/
+      "
+
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    restart: unless-stopped
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+      PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: "90"
+      PHOENIX_ENABLE_AUTH: "True"
+    env_file:
+      - ./.env
+    networks:
+      - guarded-agentic-chatbot
+    ports:
+      - "127.0.0.1:6006:6006"
+    volumes:
+      - phoenixdata:/mnt/data
+
+  app:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      phoenix:
+        condition: service_started
+    networks:
+      - guarded-agentic-chatbot
+    environment:
+      DB_HOST: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_KNOWLEDGE_BUCKET: knowledge
+      PHOENIX_COLLECTOR_ENDPOINT: http://phoenix:6006
+    env_file:
+      - ./.env
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  phoenixdata:

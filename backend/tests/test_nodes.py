@@ -61,7 +61,7 @@ async def test_output_guard_allows_safe_response():
         assert result["blocked"] is False
 
 
-async def test_semantic_check_fails_closed_on_error():
+async def test_semantic_check_raises_on_technical_failure():
     with patch.object(nodes, "_guard_llm", side_effect=Exception("bedrock unavailable")):
-        safe = await nodes._semantic_check("anything")
-        assert safe is False
+        with pytest.raises(nodes.GuardCheckError):
+            await nodes._semantic_check("anything")

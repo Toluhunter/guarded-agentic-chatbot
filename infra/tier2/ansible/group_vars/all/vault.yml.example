@@ -1,0 +1,32 @@
+---
+# Copy to vault.yml, fill in real values, then encrypt it yourself:
+#   ansible-vault encrypt group_vars/all/vault.yml
+# Once encrypted this file is safe to commit, that's the point of Vault, unlike
+# a plain .env it never holds a real secret in plaintext in git history.
+
+# --- Required, regardless of llm_provider ---
+
+vault_admin_api_key: ""
+vault_phoenix_secret: ""
+vault_db_password: ""
+vault_minio_root_password: ""
+
+# Blank until you've logged into Phoenix once and created a system API key, same flow as Tier 1.
+vault_phoenix_api_key: ""
+
+# --- Provider-specific: only fill in the block matching llm_provider in group_vars/all/vars.yml, ---
+# --- the rest can stay blank. ---
+
+vault_bedrock_access_key_id: ""
+vault_bedrock_secret_access_key: ""
+
+vault_openai_api_key: ""
+
+vault_gemini_api_key: ""
+
+vault_ollama_base_url: ""
+vault_ollama_chat_model: ""
+vault_ollama_embedding_model: ""
+
+# Load testing only
+vault_loadtest_llm_api_key: ""

@@ -1,0 +1,3 @@
+# Real secrets. Safe to un-ignore and commit once you've confirmed it's actually encrypted
+# (ansible-vault view group_vars/all/vault.yml should prompt for a password), not before.
+group_vars/all/vault.yml
