@@ -15,6 +15,8 @@ production deployment tiers:
 
 A Kubernetes-based tier is planned.
 
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support-FFDD00?style=flat&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/toluhunter)
+
 ## Table of Contents
 
 - [Key capabilities](#key-capabilities)
@@ -530,3 +532,6 @@ AWS-native tier (see [Results](docs/tier1.md#results)) and a budget-friendly,
 cloud-agnostic single-server tier (see [Results](docs/tier2.md#results)), the exact
 deployment I'd stand up for a client depending on whether they're on AWS already or
 watching cost closely, not a byte-for-byte copy of my own site's backend.
+
+If this project saved you time or you just want to support more of it, you can
+[buy me a coffee](https://buymeacoffee.com/toluhunter).
