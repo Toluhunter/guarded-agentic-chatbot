@@ -109,7 +109,7 @@ One thing Tier 1 could assume that Tier 2 can't: that the database and cache sta
 while only the app strains. Tier 1's RDS and ElastiCache are separate managed services
 with their own dedicated resources; Tier 2's Postgres, Redis, and MinIO are containers
 competing for the same 2 vCPU / 4GB as the app itself. I track resource utilization
-per-container (`docker stats`) for exactly this reason: memory pressure from four
+per-container (`docker stats`) for exactly this reason: memory pressure from five
 colocated services is a real possibility here, in a way it never was for Tier 1.
 
 I widen the per-IP rate limiter (30 messages/60s default) the same way Tier 1 does, via
@@ -142,6 +142,13 @@ this by directly correlating each app-side error with the matching `openai.RateL
 traceback in the logs: 100% of errors above 10 concurrent were provider-side, none were
 app, database, or cache failures.
 
+A later retest against the same Fireworks account did worse: it hit 429s almost
+immediately, even at 3 concurrent, since the adaptive limit had decayed back down over
+the idle time since the last run. Rather than keep fighting a limit that resets
+itself, I tested against the app's own normally configured provider (Gemini) instead,
+which turned out to sustain more concurrency cleanly than Fireworks ever did. The
+[Results](#results) below use that run.
+
 ### Running a load test
 
 Assumes Tier 2 is already deployed, see the README's
@@ -161,40 +168,42 @@ Assumes Tier 2 is already deployed, see the README's
 
 ### Results
 
-**10 concurrent sessions, 0% error rate, p50 ≈ 5-6.6s**, reproduced cleanly across three
-separate runs.
+**30 concurrent sessions, ~0% error rate (1 failure in 243 messages), p50 ≈ 13.5s**,
+against the app's normally configured provider (Gemini). This supersedes an earlier
+attempt against Fireworks that only reached 10 concurrent cleanly before its own rate
+limit interfered, see [LLM backend for load testing](#llm-backend-for-load-testing)
+above.
 
 ![Tier 2 load test results](images/tier2-load-test-results.png)
 
-Resource utilization during that window, isolated from the throttled
-higher-concurrency steps:
+Resource utilization during the clean 30-concurrent window:
 
 | Container | CPU avg | CPU max | Mem avg |
 |---|---|---|---|
-| app | 15.47% | 68.51% | 8.08% |
-| phoenix | 1.06% | 2.14% | 11.06% |
-| postgres | 2.64% | 15.02% | 0.83% |
-| minio | 1.79% | 10.01% | 2.07% |
-| redis | 1.85% | 7.18% | 0.12% |
+| app | 104.31% | 106.69% | 10.54% |
+| phoenix | 1.28% | 3.14% | 11.06% |
+| caddy | 0.05% | 0.09% | 0.35% |
+| postgres | 2.46% | 10.71% | 1.16% |
+| minio | 1.42% | 7.05% | 1.95% |
+| redis | 1.82% | 5.52% | 0.23% |
 
-System memory: ~1.4GB of 3.9GB, ~36%. CPU is measured against a 2 vCPU box (200% = both
-cores saturated), so 68.51% max on the app container is well under a third of total
-capacity, at the one concurrency level actually verified clean.
+System memory: ~1.58GB of 3.9GB, ~40%. CPU is measured against a 2 vCPU box (200% = both
+cores saturated), so the app container is running at roughly half of total capacity at
+the highest concurrency actually verified clean.
 
-**No defensible higher-concurrency number exists yet.** Tier 1's approach at this point
-was to extrapolate a ceiling from CPU utilization at 100 concurrent, trustworthy there
-because every request in that test actually completed and exercised the full pipeline.
-That doesn't hold here: above 10 concurrent, most requests failed fast on Fireworks'
-`429` before reaching the guard/generate/tool-use pipeline at all. Resource usage at
-the higher steps reflects a lot of failed-request overhead, not real sustained load, so
-an honest extrapolation can't rest on it. For reference only, not as a measurement: even
-across that confounded higher-concurrency traffic, the app's CPU never exceeded 106.58%
-(of 200%) and system memory never moved from its ~36% baseline, suggestive of real
-headroom above 10 concurrent, not a substitute for actually measuring it.
+**The real ceiling is still unmeasured, and it isn't the droplet's fault.** At 35
+concurrent, the error rate jumped to 17.55%; by 40 it hit 100%. Every one of those
+failures traces back to `RESOURCE_EXHAUSTED` errors from Gemini's own spend-based rate
+limit, confirmed in the app's logs. The infrastructure itself wasn't straining. The app's CPU
+doesn't climb any further at 35 than it does at 30, it just fails requests faster
+instead of doing more work. A linear fit across the four real data points (10, 25, 30,
+35 concurrent) puts the app's own CPU ceiling somewhere past 60 concurrent, well beyond
+where Gemini's limit actually bites. Right now, Tier 2's infrastructure isn't the
+bottleneck, the LLM provider's account limit is.
 
-Getting a real ceiling needs either a Fireworks account with more sustained usage history
-(the adaptive limit keeps growing over time) or a support-granted limit increase for a
-one-time benchmark, neither pursued for this pass.
+Getting a real hardware ceiling needs a provider account with more spend history, or a
+support-granted limit increase, so the test can run past 30-35 concurrent without an
+upstream limit getting in the way first.
 
 ### From concurrent sessions to monthly active users
 
@@ -203,16 +212,17 @@ Same formula as Tier 1 (Little's Law), same usage-pattern assumptions (`S`=3 ses
 [Tier 1's derivation](tier1.md#from-concurrent-sessions-to-monthly-active-users) for the
 full formula and reasoning. With `S x D x P = 60`, `MAU = peak_concurrency x 220`:
 
-- **~2,200 MAU**, using the verified 10-concurrent ceiling.
+- **~6,600 MAU**, using the verified 30-concurrent floor.
 
 ![Tier 1 vs Tier 2 MAU comparison](images/tier2-mau-comparison.png)
 
 This is a **floor, not a ceiling**. Unlike Tier 1's 39,000, which came from extrapolating
-real, unconfounded resource data up to the app's own limit, this number stops exactly
-where the test's ability to measure cleanly stopped, not where the droplet itself would
-actually struggle. The resource data above (CPU well under half of capacity, memory flat,
-even under confounded higher-concurrency traffic) points to real headroom past 10, just
-not a quantified one. Expect the true number to land meaningfully higher than 2,200, and
-substantially lower than Tier 1's 39,000 regardless. A $24/mo single box sharing its 2
-vCPUs across five services was never going to match a dedicated ECS fleet with Multi-AZ
-RDS and ElastiCache. That gap is the price difference doing exactly what it should.
+real, unconfounded resource data all the way to the app's own limit, this number stops
+where the test's ability to measure cleanly stopped. It doesn't stop where the droplet
+itself would actually struggle. The CPU trend above suggests the app container has
+headroom to somewhere past 60 concurrent before its own limit becomes the constraint,
+well beyond where Gemini's account-level rate limit currently interferes. Expect the
+true number to land meaningfully higher than 6,600, and substantially lower than Tier
+1's 39,000 regardless. A $24/mo single box sharing its 2 vCPUs across six services was
+never going to match a dedicated ECS fleet with Multi-AZ RDS and ElastiCache. That gap
+is the price difference doing exactly what it should.

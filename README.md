@@ -120,7 +120,7 @@ managed-service redundancy (Multi-AZ RDS/ElastiCache, self-healing ASG) for roug
 9x lower monthly cost. Built for a personal server or a small number of clients, not a
 wholesale replacement for Tier 1.
 
-This deployment comfortably handles at least **~2,200 monthly active users**, a
+This deployment comfortably handles at least **~6,600 monthly active users**, a
 conservative floor, not a measured ceiling: real-world testing hit the LLM provider's
 own throttling before the droplet itself showed any real sign of strain, see
 [Results](docs/tier2.md#results) for why the real number is likely meaningfully higher
